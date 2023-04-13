@@ -187,7 +187,7 @@ int eXosip_subscription_build_initial_refer(struct eXosip_t *excontext, osip_mes
 
   _eXosip_dialog_add_contact(excontext, *refer);
 
-  osip_message_set_header(*refer, "Refer-to", refer_to);
+  osip_message_set_header(*refer, "Refer-To", refer_to);
 
   return OSIP_SUCCESS;
 }

@@ -616,7 +616,7 @@ int eXosip_call_build_refer(struct eXosip_t *excontext, int did, const char *ref
   if (refer_to == NULL || refer_to[0] == '\0')
     return OSIP_SUCCESS;
 
-  osip_message_set_header(*request, "Refer-to", refer_to);
+  osip_message_set_header(*request, "Refer-To", refer_to);
   return OSIP_SUCCESS;
 }
 
