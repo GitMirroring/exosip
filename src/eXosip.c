@@ -1247,213 +1247,223 @@ int _eXosip_add_authentication_information(struct eXosip_t *excontext, osip_mess
   int i;
   unsigned int val_cnonce = osip_build_random_number();
 
+  struct eXosip_http_auth *http_auth;
+
   if (req == NULL || req->from == NULL || req->from->url == NULL || req->from->url->username == NULL) {
     OSIP_TRACE(osip_trace(__FILE__, __LINE__, OSIP_INFO2, NULL, "[eXosip] authinfo: Invalid message\n"));
     return OSIP_BADPARAMETER;
   }
 
-  if (last_response == NULL) {
-    /* we can add all credential that belongs to the same call-id */
-    struct eXosip_http_auth *http_auth;
-
-    /* update entries with same call_id */
-    for (pos = 0; pos < MAX_EXOSIP_HTTP_AUTH; pos++) {
-      http_auth = &excontext->http_auths[pos];
-
-      if (http_auth->pszCallId[0] == '\0')
-        continue;
-
-      if (osip_strcasecmp(http_auth->pszCallId, req->call_id->number) == 0) {
-        char *uri;
-
-        authinfo = eXosip_find_authentication_info(excontext, req->from->url->username, http_auth->wa->realm);
-
-        if (authinfo == NULL) {
-          if (http_auth->wa->realm != NULL)
-            OSIP_TRACE(osip_trace(__FILE__, __LINE__, OSIP_INFO2, NULL, "[eXosip] authinfo: No authentication found for %s %s\n", req->from->url->username, http_auth->wa->realm));
-
-          return OSIP_NOTFOUND;
-        }
-
-        i = osip_uri_to_str(req->req_uri, &uri);
-
-        if (i != 0)
-          return i;
-
-        http_auth->iNonceCount++;
-        snprintf(http_auth->pszCNonce, sizeof(http_auth->pszCNonce), "%x", val_cnonce);
-        i = _eXosip_create_proxy_authorization_header(http_auth->wa, uri, authinfo->userid, authinfo->passwd, authinfo->ha1, &aut, req->sip_method, http_auth->pszCNonce, http_auth->iNonceCount);
-
-        osip_free(uri);
-
-        if (i != 0)
-          return i;
-
-        if (aut != NULL) {
-          if (http_auth->answer_code == 401)
-            osip_list_add(&req->authorizations, aut, -1);
-
-          else
-            osip_list_add(&req->proxy_authorizations, aut, -1);
-
-          osip_message_force_update(req);
-        }
-      }
-    }
-
-    return OSIP_SUCCESS;
-  }
-
-  pos = 0;
-  osip_message_get_www_authenticate(last_response, pos, &wwwauth);
-  osip_message_get_proxy_authenticate(last_response, pos, &proxyauth);
-
-  if (wwwauth == NULL && proxyauth == NULL) {
-    OSIP_TRACE(osip_trace(__FILE__, __LINE__, OSIP_INFO2, NULL, "[eXosip] authinfo: No WWW-Authenticate or Proxy-Authenticate\n"));
-    return OSIP_SYNTAXERROR;
-  }
-
-  while (wwwauth != NULL) {
-    char *uri;
-    char _cnonce[64];
-
-    authinfo = eXosip_find_authentication_info(excontext, req->from->url->username, wwwauth->realm);
-
-    if (authinfo == NULL) {
-      if (wwwauth->realm != NULL)
-        OSIP_TRACE(osip_trace(__FILE__, __LINE__, OSIP_INFO2, NULL, "[eXosip] authinfo: No authentication found for %s %s\n", req->from->url->username, wwwauth->realm));
-
-      pos++;
-      osip_message_get_www_authenticate(last_response, pos, &wwwauth);
-      continue; /* not compliant with rfc8760 (should stop and no retry), but I prefer best effort */
-    }
-
-    /* do we already have an authorization header for the same realm? If we do, skip the new header (alternative authentication) */
-    if (wwwauth->realm != NULL && authorization_already_exist_for_realm(req, wwwauth->realm) == 0) {
-      pos++;
-      osip_message_get_www_authenticate(last_response, pos, &wwwauth);
-      continue; /* fix: skip and continue when there are several challenge for one service */
-    }
-
-    i = osip_uri_to_str(req->req_uri, &uri);
-
-    if (i != 0)
-      return i;
-
-    snprintf(_cnonce, sizeof(_cnonce), "%x", val_cnonce);
-    i = _eXosip_create_proxy_authorization_header(wwwauth, uri, authinfo->userid, authinfo->passwd, authinfo->ha1, &aut, req->sip_method, _cnonce, 1);
-    osip_free(uri);
-
-    if (i != 0) {
-      pos++;
-      osip_message_get_www_authenticate(last_response, pos, &wwwauth);
-      continue; /* we should make a difference between errors VS not supported // not compliant with rfc8760 (should stop and no retry), but I prefer best effort */
-    }
-
-    if (aut != NULL) {
-      osip_list_add(&req->authorizations, aut, -1);
-      osip_message_force_update(req);
-    }
-
-#if defined(AVOID_REFRESH_WITHOUT_CREDENTIAL)
-
-    if (wwwauth->qop_options != NULL) {
-#endif
-
-      if (osip_strcasecmp(req->sip_method, "REGISTER") == 0 || osip_strcasecmp(req->sip_method, "INVITE") == 0 || osip_strcasecmp(req->sip_method, "SUBSCRIBE") == 0 || osip_strcasecmp(req->sip_method, "REFER") == 0)
-        _eXosip_store_nonce(excontext, req->call_id->number, wwwauth, 401);
-
-      else {
-        osip_generic_param_t *to_tag = NULL;
-
-        osip_from_param_get_byname(req->to, "tag", &to_tag);
-
-        if (to_tag != NULL) {
-          /* if message is part of a dialog */
-          _eXosip_store_nonce(excontext, req->call_id->number, wwwauth, 401);
-        }
-      }
-
-#if defined(AVOID_REFRESH_WITHOUT_CREDENTIAL)
-    }
-
-#endif
-
-    pos++;
+  if (last_response != NULL) {
+    pos = 0;
     osip_message_get_www_authenticate(last_response, pos, &wwwauth);
-  }
+    osip_message_get_proxy_authenticate(last_response, pos, &proxyauth);
 
-  pos = 0;
-
-  while (proxyauth != NULL) {
-    char *uri;
-    char _cnonce[64];
-
-    authinfo = eXosip_find_authentication_info(excontext, req->from->url->username, proxyauth->realm);
-
-    if (authinfo == NULL) {
-      if (proxyauth->realm != NULL)
-        OSIP_TRACE(osip_trace(__FILE__, __LINE__, OSIP_INFO2, NULL, "[eXosip] authinfo: No authentication found for %s %s\n", req->from->url->username, proxyauth->realm));
-
-      pos++;
-      osip_message_get_www_authenticate(last_response, pos, &proxyauth);
-      continue; /* not compliant with rfc8760 (should stop and no retry), but I prefer best effort */
+    if (wwwauth == NULL && proxyauth == NULL) {
+      OSIP_TRACE(osip_trace(__FILE__, __LINE__, OSIP_INFO2, NULL, "[eXosip] authinfo: No WWW-Authenticate or Proxy-Authenticate\n"));
+      return OSIP_SYNTAXERROR;
     }
 
-    /* do we already have an authorization header for the same realm? If we do, skip the new header (alternative authentication) */
-    if (proxyauth->realm != NULL && proxyauthorization_already_exist_for_realm(req, proxyauth->realm) == 0) {
-      pos++;
-      osip_message_get_proxy_authenticate(last_response, pos, &proxyauth);
-      continue; /* fix: skip and continue when there are several challenge for one service */
-    }
+    while (wwwauth != NULL) {
+      char *uri;
+      char _cnonce[64];
 
-    i = osip_uri_to_str(req->req_uri, &uri);
+      authinfo = eXosip_find_authentication_info(excontext, req->from->url->username, wwwauth->realm);
 
-    if (i != 0)
-      return i;
-
-    snprintf(_cnonce, sizeof(_cnonce), "%x", val_cnonce);
-    i = _eXosip_create_proxy_authorization_header(proxyauth, uri, authinfo->userid, authinfo->passwd, authinfo->ha1, &proxy_aut, req->sip_method, _cnonce, 1);
-    osip_free(uri);
-
-    if (i != 0) {
-      pos++;
-      osip_message_get_proxy_authenticate(last_response, pos, &proxyauth);
-      continue; /* we should make a difference between errors VS not supported // not compliant with rfc8760 (should stop and no retry), but I prefer best effort */
-    }
-
-    if (proxy_aut != NULL) {
-      osip_list_add(&req->proxy_authorizations, proxy_aut, -1);
-      osip_message_force_update(req);
-    }
-
-#if defined(AVOID_REFRESH_WITHOUT_CREDENTIAL)
-
-    if (proxyauth->qop_options != NULL) {
-#endif
-
-      if (osip_strcasecmp(req->sip_method, "REGISTER") == 0 || osip_strcasecmp(req->sip_method, "INVITE") == 0 || osip_strcasecmp(req->sip_method, "SUBSCRIBE") == 0 || osip_strcasecmp(req->sip_method, "REFER") == 0)
-        _eXosip_store_nonce(excontext, req->call_id->number, proxyauth, 407);
-
-      else {
-        osip_generic_param_t *to_tag = NULL;
-
-        osip_from_param_get_byname(req->to, "tag", &to_tag);
-
-        if (to_tag != NULL) {
-          /* if message is part of a dialog */
-          _eXosip_store_nonce(excontext, req->call_id->number, proxyauth, 407);
+      if (authinfo == NULL) {
+        if (wwwauth->realm != NULL) {
+          OSIP_TRACE(osip_trace(__FILE__, __LINE__, OSIP_INFO2, NULL, "[eXosip] authinfo: No authentication found for %s %s\n", req->from->url->username, wwwauth->realm));
         }
+
+        pos++;
+        osip_message_get_www_authenticate(last_response, pos, &wwwauth);
+        continue; /* not compliant with rfc8760 (should stop and no retry), but I prefer best effort */
+      }
+
+      /* do we already have an authorization header for the same realm? If we do, skip the new header (alternative authentication) */
+      if (wwwauth->realm != NULL && authorization_already_exist_for_realm(req, wwwauth->realm) == 0) {
+        pos++;
+        osip_message_get_www_authenticate(last_response, pos, &wwwauth);
+        continue; /* fix: skip and continue when there are several challenge for one service */
+      }
+
+      i = osip_uri_to_str(req->req_uri, &uri);
+
+      if (i != 0)
+        return i;
+
+      snprintf(_cnonce, sizeof(_cnonce), "%x", val_cnonce);
+      i = _eXosip_create_proxy_authorization_header(wwwauth, uri, authinfo->userid, authinfo->passwd, authinfo->ha1, &aut, req->sip_method, _cnonce, 1);
+      osip_free(uri);
+
+      if (i != 0) {
+        pos++;
+        osip_message_get_www_authenticate(last_response, pos, &wwwauth);
+        continue; /* we should make a difference between errors VS not supported // not compliant with rfc8760 (should stop and no retry), but I prefer best effort */
+      }
+
+      if (aut != NULL) {
+        osip_list_add(&req->authorizations, aut, -1);
+        osip_message_force_update(req);
       }
 
 #if defined(AVOID_REFRESH_WITHOUT_CREDENTIAL)
-    }
+
+      if (wwwauth->qop_options != NULL) {
+#endif
+
+        if (osip_strcasecmp(req->sip_method, "REGISTER") == 0 || osip_strcasecmp(req->sip_method, "INVITE") == 0 || osip_strcasecmp(req->sip_method, "SUBSCRIBE") == 0 || osip_strcasecmp(req->sip_method, "REFER") == 0)
+          _eXosip_store_nonce(excontext, req->call_id->number, wwwauth, 401);
+
+        else {
+          osip_generic_param_t *to_tag = NULL;
+
+          osip_from_param_get_byname(req->to, "tag", &to_tag);
+
+          if (to_tag != NULL) {
+            /* if message is part of a dialog */
+            _eXosip_store_nonce(excontext, req->call_id->number, wwwauth, 401);
+          }
+        }
+
+#if defined(AVOID_REFRESH_WITHOUT_CREDENTIAL)
+      }
 
 #endif
 
-    pos++;
-    osip_message_get_proxy_authenticate(last_response, pos, &proxyauth);
+      pos++;
+      osip_message_get_www_authenticate(last_response, pos, &wwwauth);
+    }
+
+    pos = 0;
+
+    while (proxyauth != NULL) {
+      char *uri;
+      char _cnonce[64];
+
+      authinfo = eXosip_find_authentication_info(excontext, req->from->url->username, proxyauth->realm);
+
+      if (authinfo == NULL) {
+        if (proxyauth->realm != NULL) {
+          OSIP_TRACE(osip_trace(__FILE__, __LINE__, OSIP_INFO2, NULL, "[eXosip] authinfo: No authentication found for %s %s\n", req->from->url->username, proxyauth->realm));
+        }
+
+        pos++;
+        osip_message_get_www_authenticate(last_response, pos, &proxyauth);
+        continue; /* not compliant with rfc8760 (should stop and no retry), but I prefer best effort */
+      }
+
+      /* do we already have an authorization header for the same realm? If we do, skip the new header (alternative authentication) */
+      if (proxyauth->realm != NULL && proxyauthorization_already_exist_for_realm(req, proxyauth->realm) == 0) {
+        pos++;
+        osip_message_get_proxy_authenticate(last_response, pos, &proxyauth);
+        continue; /* fix: skip and continue when there are several challenge for one service */
+      }
+
+      i = osip_uri_to_str(req->req_uri, &uri);
+
+      if (i != 0)
+        return i;
+
+      snprintf(_cnonce, sizeof(_cnonce), "%x", val_cnonce);
+      i = _eXosip_create_proxy_authorization_header(proxyauth, uri, authinfo->userid, authinfo->passwd, authinfo->ha1, &proxy_aut, req->sip_method, _cnonce, 1);
+      osip_free(uri);
+
+      if (i != 0) {
+        pos++;
+        osip_message_get_proxy_authenticate(last_response, pos, &proxyauth);
+        continue; /* we should make a difference between errors VS not supported // not compliant with rfc8760 (should stop and no retry), but I prefer best effort */
+      }
+
+      if (proxy_aut != NULL) {
+        osip_list_add(&req->proxy_authorizations, proxy_aut, -1);
+        osip_message_force_update(req);
+      }
+
+#if defined(AVOID_REFRESH_WITHOUT_CREDENTIAL)
+
+      if (proxyauth->qop_options != NULL) {
+#endif
+
+        if (osip_strcasecmp(req->sip_method, "REGISTER") == 0 || osip_strcasecmp(req->sip_method, "INVITE") == 0 || osip_strcasecmp(req->sip_method, "SUBSCRIBE") == 0 || osip_strcasecmp(req->sip_method, "REFER") == 0)
+          _eXosip_store_nonce(excontext, req->call_id->number, proxyauth, 407);
+
+        else {
+          osip_generic_param_t *to_tag = NULL;
+
+          osip_from_param_get_byname(req->to, "tag", &to_tag);
+
+          if (to_tag != NULL) {
+            /* if message is part of a dialog */
+            _eXosip_store_nonce(excontext, req->call_id->number, proxyauth, 407);
+          }
+        }
+
+#if defined(AVOID_REFRESH_WITHOUT_CREDENTIAL)
+      }
+
+#endif
+
+      pos++;
+      osip_message_get_proxy_authenticate(last_response, pos, &proxyauth);
+    }
   }
+
+
+  /* we can add all credential that belongs to the same call-id */
+  /* update entries with same call_id */
+  for (pos = 0; pos < MAX_EXOSIP_HTTP_AUTH; pos++) {
+    http_auth = &excontext->http_auths[pos];
+
+    if (http_auth->pszCallId[0] == '\0')
+      continue;
+
+    if (osip_strcasecmp(http_auth->pszCallId, req->call_id->number) == 0) {
+      char *uri;
+
+      if (http_auth->wa->realm != NULL && proxyauthorization_already_exist_for_realm(req, http_auth->wa->realm) == 0) {
+        continue;
+      }
+      if (http_auth->wa->realm != NULL && authorization_already_exist_for_realm(req, http_auth->wa->realm) == 0) {
+        continue;
+      }
+
+      authinfo = eXosip_find_authentication_info(excontext, req->from->url->username, http_auth->wa->realm);
+
+      if (authinfo == NULL) {
+        if (http_auth->wa->realm != NULL) {
+          OSIP_TRACE(osip_trace(__FILE__, __LINE__, OSIP_INFO2, NULL, "[eXosip] authinfo: No authentication found for %s %s\n", req->from->url->username, http_auth->wa->realm));
+        }
+
+        return OSIP_NOTFOUND;
+      }
+
+      i = osip_uri_to_str(req->req_uri, &uri);
+
+      if (i != 0)
+        return i;
+
+      http_auth->iNonceCount++;
+      snprintf(http_auth->pszCNonce, sizeof(http_auth->pszCNonce), "%x", val_cnonce);
+      i = _eXosip_create_proxy_authorization_header(http_auth->wa, uri, authinfo->userid, authinfo->passwd, authinfo->ha1, &aut, req->sip_method, http_auth->pszCNonce, http_auth->iNonceCount);
+
+      osip_free(uri);
+
+      if (i != 0)
+        return i;
+
+      if (aut != NULL) {
+        if (http_auth->answer_code == 401)
+          osip_list_add(&req->authorizations, aut, -1);
+
+        else
+          osip_list_add(&req->proxy_authorizations, aut, -1);
+
+        osip_message_force_update(req);
+      }
+    }
+  }
+
 
   return OSIP_SUCCESS;
 }
