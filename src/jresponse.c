@@ -121,7 +121,7 @@ int _eXosip_build_response_default(struct eXosip_t *excontext, osip_message_t **
 
     } else {
       if (status != 100)
-        osip_to_set_tag(response->to, _eXosip_malloc_new_random());
+        osip_to_set_tag(response->to, _eXosip_malloc_new_random(EXOSIP_RANDOM_FROM_SIZE));
     }
   }
 

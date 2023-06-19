@@ -49,24 +49,27 @@
 /* Private functions */
 static int dialog_fill_route_set(osip_dialog_t *dialog, osip_message_t *request);
 
-/* should use cryptographically random identifier is RECOMMENDED.... */
-/* by now this should lead to identical call-id when application are
-   started at the same time...   */
-char *_eXosip_malloc_new_random() {
-  char *tmp = (char *) osip_malloc(33);
-  unsigned int number = osip_build_random_number();
+char *_eXosip_malloc_new_random(int num_char) {
+  char *tmp = (char *) osip_malloc(num_char + 1);
 
   if (tmp == NULL)
     return NULL;
 
-  sprintf(tmp, "%u", number);
+  eXosip_generate_random(tmp, num_char);
   return tmp;
 }
 
-int eXosip_generate_random(char *buf, int buf_size) {
-  unsigned int number = osip_build_random_number();
+static const char *alphanum = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
 
-  snprintf(buf, buf_size, "%u", number);
+/* buf must be declared with at least num_char + 1 size to hold the \0 char */
+int eXosip_generate_random(char *buf, int num_char) {
+  int idx;
+  size_t len = strlen(alphanum);
+  eXosip_byte_generate_random(buf, num_char);
+  for (idx = 0; idx < num_char; idx++) {
+    buf[idx] = alphanum[buf[idx] % len];
+  }
+  buf[idx] = '\0';
   return OSIP_SUCCESS;
 }
 
@@ -202,6 +205,7 @@ int _eXosip_dialog_add_contact(struct eXosip_t *excontext, osip_message_t *reque
 
 int _eXosip_request_add_via(struct eXosip_t *excontext, osip_message_t *request) {
   char tmp[200];
+  char branch[EXOSIP_RANDOM_VIABRANCH_SIZE + 1];
 
   if (excontext->eXtl_transport.enabled <= 0)
     return OSIP_NO_NETWORK;
@@ -212,12 +216,13 @@ int _eXosip_request_add_via(struct eXosip_t *excontext, osip_message_t *request)
   if (request->call_id == NULL)
     return OSIP_SYNTAXERROR;
 
+  eXosip_generate_random(branch, EXOSIP_RANDOM_VIABRANCH_SIZE);
   /* special values to be replaced in transport layer (eXtl_*.c files) */
   if (excontext->use_rport != 0 && excontext->eXtl_transport.proto_family == AF_INET)
-    snprintf(tmp, 200, "SIP/2.0/%s 999.999.999.999:99999;rport;branch=z9hG4bK%u", excontext->transport, osip_build_random_number());
+    snprintf(tmp, 200, "SIP/2.0/%s 999.999.999.999:99999;rport;branch=z9hG4bK%s", excontext->transport, branch);
 
   else
-    snprintf(tmp, 200, "SIP/2.0/%s 999.999.999.999:99999;branch=z9hG4bK%u", excontext->transport, osip_build_random_number());
+    snprintf(tmp, 200, "SIP/2.0/%s 999.999.999.999:99999;branch=z9hG4bK%s", excontext->transport, branch);
 
   osip_message_set_via(request, tmp);
 
@@ -529,9 +534,8 @@ int _eXosip_generating_request_out_of_dialog(struct eXosip_t *excontext, osip_me
       u_param = (osip_uri_param_t *) osip_list_get_next(&it);
     }
   }
-
   /* add a tag */
-  osip_from_set_tag(request->from, _eXosip_malloc_new_random());
+  osip_from_set_tag(request->from, _eXosip_malloc_new_random(EXOSIP_RANDOM_FROM_SIZE));
 
   /* set the cseq and call_id header */
   {
@@ -548,7 +552,7 @@ int _eXosip_generating_request_out_of_dialog(struct eXosip_t *excontext, osip_me
       return i;
     }
 
-    cidrand = _eXosip_malloc_new_random();
+    cidrand = _eXosip_malloc_new_random(EXOSIP_RANDOM_CALLID_SIZE);
     osip_call_id_set_number(callid, cidrand);
 
     request->call_id = callid;

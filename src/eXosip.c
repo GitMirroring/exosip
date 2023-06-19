@@ -1459,8 +1459,8 @@ int _eXosip_add_authentication_information(struct eXosip_t *excontext, osip_mess
 }
 
 int _eXosip_update_top_via(osip_message_t *sip) {
-  unsigned int number;
   char tmp[40];
+  int random_len_branch_size = EXOSIP_RANDOM_VIABRANCH_SIZE;
   osip_generic_param_t *br = NULL;
   osip_via_t *via = (osip_via_t *) osip_list_get(&sip->vias, 0);
 
@@ -1485,9 +1485,14 @@ int _eXosip_update_top_via(osip_message_t *sip) {
   }
 
   osip_free(br->gvalue);
-  number = osip_build_random_number();
 
-  snprintf(tmp, 40, "z9hG4bK%u", number);
+  snprintf(tmp, sizeof(tmp), "z9hG4bK");
+
+  if (random_len_branch_size > sizeof(tmp) - 8) {
+    random_len_branch_size = sizeof(tmp) - 8;
+  }
+  eXosip_generate_random(tmp + 7, EXOSIP_RANDOM_VIABRANCH_SIZE);
+
   br->gvalue = osip_strdup(tmp);
   return OSIP_SUCCESS;
 }

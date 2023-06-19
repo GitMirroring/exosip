@@ -33,6 +33,16 @@
 #ifndef __EXOSIP2_H__
 #define __EXOSIP2_H__
 
+#ifndef EXOSIP_RANDOM_FROM_SIZE
+#define EXOSIP_RANDOM_FROM_SIZE 10
+#endif
+#ifndef EXOSIP_RANDOM_CALLID_SIZE
+#define EXOSIP_RANDOM_CALLID_SIZE 20
+#endif
+#ifndef EXOSIP_RANDOM_VIABRANCH_SIZE
+#define EXOSIP_RANDOM_VIABRANCH_SIZE 10
+#endif
+
 #if defined(HAVE_CONFIG_H)
 #include <exosip-config.h>
 #endif
@@ -652,7 +662,7 @@ int _eXosip_get_addrinfo(struct eXosip_t *excontext, struct addrinfo **addrinfo,
 
 int _eXosip_set_callbacks(osip_t *osip);
 int _eXosip_snd_message(struct eXosip_t *excontext, osip_transaction_t *tr, osip_message_t *sip, char *host, int port, int out_socket);
-char *_eXosip_malloc_new_random(void);
+char *_eXosip_malloc_new_random(int num_char);
 void _eXosip_delete_reserved(osip_transaction_t *transaction);
 
 int _eXosip_dialog_init_as_uac(eXosip_dialog_t **jd, osip_message_t *_200Ok);

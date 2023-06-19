@@ -167,9 +167,9 @@ int eXosip_insubscription_automatic(struct eXosip_t *excontext, eXosip_event_t *
  * Generate random string: (only digit, and maximum unsigned int)
  *
  * @param buf         destination buffer for random string.
- * @param buf_size    size of destination buffer
+ * @param num_char    number of char to generate (buf size must be >= num_char + 1 )
  */
-int eXosip_generate_random(char *buf, int buf_size);
+int eXosip_generate_random(char *buf, int num_char);
 
 /**
  * Generate random string: (low entropy, only hexa)
