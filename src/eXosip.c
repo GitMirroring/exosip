@@ -838,7 +838,7 @@ void eXosip_automatic_action(struct eXosip_t *excontext) {
 
   for (jr = excontext->j_reg; jr != NULL; jr = jr->next) {
     if (jr->r_id >= 1 && jr->r_last_tr != NULL) {
-      
+
       if (now >= jr->r_retry_after_delay)
         jr->r_retry_after_delay = 0;
 
@@ -1312,8 +1312,9 @@ int _eXosip_add_authentication_information(struct eXosip_t *excontext, osip_mess
       if (wwwauth->qop_options != NULL) {
 #endif
 
-        if (osip_strcasecmp(req->sip_method, "REGISTER") == 0 || osip_strcasecmp(req->sip_method, "INVITE") == 0 || osip_strcasecmp(req->sip_method, "SUBSCRIBE") == 0 || osip_strcasecmp(req->sip_method, "REFER") == 0)
-          _eXosip_store_nonce(excontext, req->call_id->number, wwwauth, 401);
+        if (osip_strcasecmp(req->sip_method, "REGISTER") == 0 || osip_strcasecmp(req->sip_method, "INVITE") == 0 || osip_strcasecmp(req->sip_method, "SUBSCRIBE") == 0 ||
+            osip_strcasecmp(req->sip_method, "REFER") == 0)
+          _eXosip_store_nonce(excontext, req->call_id->number, wwwauth, 401, 0);
 
         else {
           osip_generic_param_t *to_tag = NULL;
@@ -1322,7 +1323,9 @@ int _eXosip_add_authentication_information(struct eXosip_t *excontext, osip_mess
 
           if (to_tag != NULL) {
             /* if message is part of a dialog */
-            _eXosip_store_nonce(excontext, req->call_id->number, wwwauth, 401);
+            _eXosip_store_nonce(excontext, req->call_id->number, wwwauth, 401, 0);
+          } else {
+            _eXosip_store_nonce(excontext, req->call_id->number, wwwauth, 401, 1);
           }
         }
 
@@ -1386,7 +1389,7 @@ int _eXosip_add_authentication_information(struct eXosip_t *excontext, osip_mess
 #endif
 
         if (osip_strcasecmp(req->sip_method, "REGISTER") == 0 || osip_strcasecmp(req->sip_method, "INVITE") == 0 || osip_strcasecmp(req->sip_method, "SUBSCRIBE") == 0 || osip_strcasecmp(req->sip_method, "REFER") == 0)
-          _eXosip_store_nonce(excontext, req->call_id->number, proxyauth, 407);
+          _eXosip_store_nonce(excontext, req->call_id->number, proxyauth, 407, 0);
 
         else {
           osip_generic_param_t *to_tag = NULL;
@@ -1395,7 +1398,9 @@ int _eXosip_add_authentication_information(struct eXosip_t *excontext, osip_mess
 
           if (to_tag != NULL) {
             /* if message is part of a dialog */
-            _eXosip_store_nonce(excontext, req->call_id->number, proxyauth, 407);
+            _eXosip_store_nonce(excontext, req->call_id->number, proxyauth, 407, 0);
+          } else {
+            _eXosip_store_nonce(excontext, req->call_id->number, proxyauth, 407, 1);
           }
         }
 
@@ -1444,6 +1449,7 @@ int _eXosip_add_authentication_information(struct eXosip_t *excontext, osip_mess
         return i;
 
       http_auth->iNonceCount++;
+      http_auth->updated = osip_getsystemtime(NULL);
       snprintf(http_auth->pszCNonce, sizeof(http_auth->pszCNonce), "%x", val_cnonce);
       i = _eXosip_create_proxy_authorization_header(http_auth->wa, uri, authinfo->userid, authinfo->passwd, authinfo->ha1, &aut, req->sip_method, http_auth->pszCNonce, http_auth->iNonceCount);
 

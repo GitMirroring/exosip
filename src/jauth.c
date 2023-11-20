@@ -1040,7 +1040,7 @@ int _eXosip_create_proxy_authorization_header(osip_proxy_authenticate_t *wa, con
   return OSIP_SUCCESS;
 }
 
-int _eXosip_store_nonce(struct eXosip_t *excontext, const char *call_id, osip_proxy_authenticate_t *wa, int answer_code) {
+int _eXosip_store_nonce(struct eXosip_t *excontext, const char *call_id, osip_proxy_authenticate_t *wa, int answer_code, int priority) {
   struct eXosip_http_auth *http_auth;
   int pos;
 
@@ -1056,6 +1056,8 @@ int _eXosip_store_nonce(struct eXosip_t *excontext, const char *call_id, osip_pr
       http_auth->wa = NULL;
       osip_proxy_authenticate_clone(wa, &(http_auth->wa));
       http_auth->iNonceCount = 1;
+      http_auth->priority = priority;
+      http_auth->updated = osip_getsystemtime(NULL);
 
       if (http_auth->wa == NULL)
         memset(http_auth, 0, sizeof(struct eXosip_http_auth));
@@ -1074,6 +1076,74 @@ int _eXosip_store_nonce(struct eXosip_t *excontext, const char *call_id, osip_pr
       http_auth->iNonceCount = 1;
       osip_proxy_authenticate_clone(wa, &(http_auth->wa));
       http_auth->answer_code = answer_code;
+      http_auth->priority = priority;
+      http_auth->updated = osip_getsystemtime(NULL);
+
+      if (http_auth->wa == NULL)
+        memset(http_auth, 0, sizeof(struct eXosip_http_auth));
+
+      return OSIP_SUCCESS;
+    }
+  }
+
+  {
+    /* not found: find oldest + compare priority */
+    struct eXosip_http_auth *best_http_auth = NULL;
+    int best_idx = -1;
+    time_t now = osip_getsystemtime(NULL);
+
+
+    for (pos = 0; pos < MAX_EXOSIP_HTTP_AUTH; pos++) {
+      http_auth = &excontext->http_auths[pos];
+
+      if (http_auth->pszCallId[0] != '\0') {
+        double diffnow;
+        double diffcur;
+        if (best_idx == -1) {
+          best_idx = pos;
+          best_http_auth = http_auth;
+          continue;
+        }
+        diffnow = difftime(now, http_auth->updated);
+        diffcur = difftime(best_http_auth->updated, http_auth->updated);
+
+        /* too old (2 hours) */
+        if (diffnow > 7200) {
+          best_idx = pos;
+          best_http_auth = http_auth;
+          break;
+        }
+        /* skip high priority */
+        if (http_auth->priority < best_http_auth->priority) {
+          continue;
+        }
+        /* replace low priority */
+        if (http_auth->priority > best_http_auth->priority) {
+          best_idx = pos;
+          best_http_auth = http_auth;
+          continue;
+        }
+        /* same priority, replace the oldest */
+        if (diffcur > 0) {
+          best_idx = pos;
+          best_http_auth = http_auth;
+          continue;
+        }
+      }
+    }
+
+    if (best_idx >= 0) {
+      OSIP_TRACE(osip_trace(__FILE__, __LINE__, OSIP_INFO1, NULL, "[eXosip] [httpauth] [%i] re-using an entry |%s|\n", best_idx, http_auth->pszCallId));
+      http_auth = &excontext->http_auths[best_idx];
+
+      memset(http_auth, 0, sizeof(struct eXosip_http_auth));
+      snprintf(http_auth->pszCallId, sizeof(http_auth->pszCallId), "%s", call_id);
+      memset(http_auth->pszCNonce, 0, sizeof(http_auth->pszCNonce));
+      http_auth->iNonceCount = 1;
+      osip_proxy_authenticate_clone(wa, &(http_auth->wa));
+      http_auth->answer_code = answer_code;
+      http_auth->priority = priority;
+      http_auth->updated = osip_getsystemtime(NULL);
 
       if (http_auth->wa == NULL)
         memset(http_auth, 0, sizeof(struct eXosip_http_auth));

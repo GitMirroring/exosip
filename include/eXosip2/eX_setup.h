@@ -174,6 +174,8 @@ struct eXosip_http_auth {
   char pszCNonce[64];
   int iNonceCount;
   int answer_code;
+  int priority;
+  time_t updated;
 };
 
 #ifndef MINISIZE
