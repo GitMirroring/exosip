@@ -395,8 +395,11 @@ static eXosip_event_t *eXosip_event_wait_epoll(struct eXosip_t *excontext, int t
   _eXosip_retransmit_lost200ok(excontext);
   eXosip_unlock(excontext);
 
-  if (tv_s == 0 && tv_ms == 0)
+  if (tv_s == 0 && tv_ms == 0) {
+    char buf[500];
+    jpipe_read(excontext->j_socketctl_event, buf, 499);
     return NULL;
+  }
 
   nfds = epoll_wait(excontext->epfdctl, &ep_array, 1, tv_s * 1000 + tv_ms);
 
