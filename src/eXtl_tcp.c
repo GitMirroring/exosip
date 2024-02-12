@@ -1703,6 +1703,27 @@ int _tl_resolv_naptr_destination(struct eXosip_t *excontext, osip_transaction_t 
 static int _tcp_tl_build_message(struct eXosip_t *excontext, osip_message_t *sip, int pos, char *host, char **message, size_t *length) {
   struct eXtltcp *reserved = (struct eXtltcp *) excontext->eXtltcp_reserved;
   int i;
+
+  // a log from macosx has shown that ephemeral_port was 0 upon first getsockname: retry if 0
+  if (reserved->socket_tab[pos].ephemeral_port <= 0) {
+    struct sockaddr_storage local_ai_addr;
+    socklen_t selected_ai_addrlen;
+    int res;
+    memset(&local_ai_addr, 0, sizeof(struct sockaddr_storage));
+    selected_ai_addrlen = sizeof(struct sockaddr_storage);
+    res = getsockname(reserved->socket_tab[pos].socket, (struct sockaddr *) &local_ai_addr, &selected_ai_addrlen);
+
+    if (res == 0) {
+      if (local_ai_addr.ss_family == AF_INET)
+        reserved->socket_tab[pos].ephemeral_port = ntohs(((struct sockaddr_in *) &local_ai_addr)->sin_port);
+
+      else
+        reserved->socket_tab[pos].ephemeral_port = ntohs(((struct sockaddr_in6 *) &local_ai_addr)->sin6_port);
+
+      OSIP_TRACE(osip_trace(__FILE__, __LINE__, OSIP_INFO2, NULL, "[eXosip] [TCP] [new] outgoing socket created on port [PORT UPDATED] [%i]\n", reserved->socket_tab[pos].ephemeral_port));
+    }
+  }
+
   _eXosip_request_viamanager(excontext, sip, reserved->socket_tab[pos].ai_addr.sa_family, IPPROTO_TCP, NULL, reserved->socket_tab[pos].ephemeral_port, reserved->socket_tab[pos].socket, host);
 
   if (excontext->use_ephemeral_port == 1)
