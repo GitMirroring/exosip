@@ -140,7 +140,7 @@ int _eXosip_subscription_set_refresh_interval(eXosip_subscribe_t *js, osip_messa
   osip_message_get_expires(out_subscribe, 0, &exp);
 
   if (exp != NULL && exp->hvalue != NULL) {
-    int val = osip_atoi(exp->hvalue);
+    uint32_t val = strtoul(exp->hvalue, NULL, 10);
 
     if (val == 0)
       js->s_reg_period = 0;

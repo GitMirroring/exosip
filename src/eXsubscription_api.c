@@ -102,8 +102,8 @@ int eXosip_subscription_remove(struct eXosip_t *excontext, int did) {
   return OSIP_SUCCESS;
 }
 
-int eXosip_subscription_build_initial_subscribe(struct eXosip_t *excontext, osip_message_t **sub, const char *to, const char *from, const char *route, const char *_event, int expires) {
-  char tmp[10];
+int eXosip_subscription_build_initial_subscribe(struct eXosip_t *excontext, osip_message_t **sub, const char *to, const char *from, const char *route, const char *_event, unsigned int expires) {
+  char tmp[11];
   int i;
   osip_to_t *_to = NULL;
 
@@ -141,7 +141,7 @@ int eXosip_subscription_build_initial_subscribe(struct eXosip_t *excontext, osip
 
   _eXosip_dialog_add_contact(excontext, *sub);
 
-  snprintf(tmp, 10, "%i", expires);
+  snprintf(tmp, 11, "%u", expires);
   osip_message_set_expires(*sub, tmp);
 
   osip_message_set_header(*sub, "Event", _event);

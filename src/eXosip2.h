@@ -407,7 +407,7 @@ struct eXosip_subscribe_t {
   int s_id;
   int s_ss_status;
   int s_ss_reason;
-  int s_reg_period;
+  uint32_t s_reg_period;
   eXosip_dialog_t *s_dialogs;
 
   int s_retry; /* avoid too many unsuccessful retry */
