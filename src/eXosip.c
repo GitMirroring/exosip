@@ -1507,7 +1507,7 @@ int _eXosip_update_top_via(osip_message_t *sip) {
   if (random_len_branch_size > sizeof(tmp) - 8) {
     random_len_branch_size = sizeof(tmp) - 8;
   }
-  eXosip_generate_random(tmp + 7, EXOSIP_RANDOM_VIABRANCH_SIZE);
+  eXosip_generate_random(tmp + 7, random_len_branch_size);
 
   br->gvalue = osip_strdup(tmp);
   return OSIP_SUCCESS;
